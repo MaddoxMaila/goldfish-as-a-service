@@ -1,0 +1,75 @@
+version: "3.9"
+
+services:
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER:     platform
+      POSTGRES_PASSWORD: platform
+      POSTGRES_DB:       platform
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U platform"]
+      interval: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
+    environment:
+      DATABASE_URL:       postgresql+asyncpg://platform:platform@postgres:5432/platform
+      REDIS_URL:          redis://redis:6379/0
+      JWT_SECRET:         ${JWT_SECRET}
+      WEBHOOK_SECRET:     ${WEBHOOK_SECRET}
+      ENVIRONMENT:        development
+      CORS_ORIGINS:       http://localhost:5173
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis:    { condition: service_healthy }
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: celery -A api.tasks.celery_app worker --loglevel=info --concurrency=2
+    environment:
+      DATABASE_URL:   postgresql+asyncpg://platform:platform@postgres:5432/platform
+      REDIS_URL:      redis://redis:6379/0
+      JWT_SECRET:     ${JWT_SECRET}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET}
+    volumes:
+      - .:/app
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis:    { condition: service_healthy }
+
+  frontend:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm install && npm run dev -- --host"
+    volumes:
+      - ./frontend:/app
+    ports:
+      - "5173:5173"
+
+volumes:
+  postgres_data:

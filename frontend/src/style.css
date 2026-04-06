@@ -1,0 +1,171 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Apple Design Tokens ─────────────────────────────────────────────────── */
+:root {
+  /* Backgrounds */
+  --apple-black:        #000000;
+  --apple-light:        #f5f5f7;
+  --apple-white:        #ffffff;
+
+  /* Text */
+  --apple-text-dark:    #1d1d1f;
+  --apple-text-body:    rgba(0, 0, 0, 0.8);
+  --apple-text-secondary: rgba(0, 0, 0, 0.48);
+
+  /* Interactive */
+  --apple-blue:         #0071e3;
+  --apple-link-light:   #0066cc;
+  --apple-link-dark:    #2997ff;
+
+  /* Dark surfaces */
+  --apple-surface-1:    #272729;
+  --apple-surface-2:    #262628;
+  --apple-surface-3:    #28282a;
+  --apple-surface-4:    #2a2a2d;
+
+  /* Shadow */
+  --apple-shadow:       rgba(0, 0, 0, 0.22) 3px 5px 30px 0px;
+
+  /* Focus */
+  --apple-focus:        #0071e3;
+}
+
+/* ── Reset ───────────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--apple-light);
+  color: var(--apple-text-dark);
+  font-family: "SF Pro Text", "SF Pro Icons", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ── Typography helpers ──────────────────────────────────────────────────── */
+.apple-display {
+  font-family: "SF Pro Display", "SF Pro Icons", "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+
+.apple-headline-hero {
+  font-family: "SF Pro Display", "SF Pro Icons", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 3.5rem;       /* 56px */
+  font-weight: 600;
+  line-height: 1.07;
+  letter-spacing: -0.28px;
+}
+
+.apple-headline-section {
+  font-family: "SF Pro Display", "SF Pro Icons", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 2.5rem;       /* 40px */
+  font-weight: 600;
+  line-height: 1.10;
+}
+
+.apple-headline-tile {
+  font-family: "SF Pro Display", "SF Pro Icons", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 1.75rem;      /* 28px */
+  font-weight: 400;
+  line-height: 1.14;
+  letter-spacing: 0.196px;
+}
+
+.apple-headline-card {
+  font-family: "SF Pro Display", "SF Pro Icons", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 1.3125rem;    /* 21px */
+  font-weight: 700;
+  line-height: 1.19;
+  letter-spacing: 0.231px;
+}
+
+.apple-body {
+  font-size: 1.0625rem;    /* 17px */
+  font-weight: 400;
+  line-height: 1.47;
+  letter-spacing: -0.374px;
+}
+
+.apple-caption {
+  font-size: 0.875rem;     /* 14px */
+  font-weight: 400;
+  line-height: 1.29;
+  letter-spacing: -0.224px;
+}
+
+.apple-micro {
+  font-size: 0.75rem;      /* 12px */
+  font-weight: 400;
+  line-height: 1.33;
+  letter-spacing: -0.12px;
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────────────── */
+.apple-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--apple-blue);
+  color: #fff;
+  padding: 8px 20px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-family: "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 1.0625rem;
+  font-weight: 400;
+  line-height: 1.47;
+  letter-spacing: -0.374px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+  text-decoration: none;
+}
+.apple-btn-primary:hover  { background: #0077ed; }
+.apple-btn-primary:active { background: #006edb; }
+.apple-btn-primary:focus-visible { outline: 2px solid var(--apple-focus); outline-offset: 2px; }
+.apple-btn-primary:disabled { opacity: 0.48; cursor: default; }
+
+.apple-btn-dark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--apple-text-dark);
+  color: #fff;
+  padding: 8px 20px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-family: "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 1.0625rem;
+  font-weight: 400;
+  cursor: pointer;
+  transition: background 0.15s ease;
+  text-decoration: none;
+}
+.apple-btn-dark:hover { background: #2d2d2f; }
+
+.apple-pill-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--apple-link-light);
+  border: 1px solid var(--apple-link-light);
+  border-radius: 980px;
+  padding: 8px 18px;
+  font-size: 0.875rem;
+  font-weight: 400;
+  cursor: pointer;
+  background: transparent;
+  text-decoration: none;
+  transition: text-decoration 0.1s;
+}
+.apple-pill-link:hover { text-decoration: underline; }
+
+.apple-pill-link-dark {
+  color: var(--apple-link-dark);
+  border-color: var(--apple-link-dark);
+}
+
+/* ── Focus universal ─────────────────────────────────────────────────────── */
+:focus-visible {
+  outline: 2px solid var(--apple-focus);
+  outline-offset: 2px;
+}
