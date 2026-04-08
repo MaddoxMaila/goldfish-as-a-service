@@ -58,7 +58,7 @@ onMounted(async () => {
 }
 
 .apple-nav-inner {
-  max-width: 980px;
+  max-width: 1400px;
   margin: 0 auto;
   height: 100%;
   display: flex;
@@ -126,9 +126,9 @@ onMounted(async () => {
 
 /* ── Page content ──────────────────────────────────────────────────────── */
 .page-content {
-  max-width: 980px;
-  margin: 0 auto;
-  padding: 48px 24px;
+  margin: 4px auto;
+  padding: 10px 10px;
+  overflow: hidden;
 }
 
 .page-content--full {

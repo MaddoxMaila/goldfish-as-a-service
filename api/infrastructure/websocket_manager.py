@@ -21,7 +21,7 @@ import redis.asyncio as aioredis
 from fastapi import WebSocket
 
 from api.config import settings
-from api.infrastructure.redis_client import NAV_CHANNEL
+from api.infrastructure.redis_client import NAV_CHANNEL, LOG_CHANNEL, POSITIONS_CHANNEL
 
 log = logging.getLogger("ws_manager")
 
@@ -56,8 +56,9 @@ class ConnectionManager:
         return len(self._connections)
 
 
-# Singleton used by the router and the background subscriber task
-manager = ConnectionManager()
+# Singletons used by the routers and background subscriber tasks
+manager     = ConnectionManager()
+log_manager = ConnectionManager()
 
 
 async def redis_nav_subscriber() -> None:
@@ -68,8 +69,40 @@ async def redis_nav_subscriber() -> None:
     """
     r = aioredis.from_url(settings.redis_url, decode_responses=True)
     pubsub = r.pubsub()
-    await pubsub.subscribe(NAV_CHANNEL)
-    log.info(f"Subscribed to Redis channel: {NAV_CHANNEL}")
+    await pubsub.subscribe(NAV_CHANNEL, POSITIONS_CHANNEL)
+    log.info(f"Subscribed to Redis channels: {NAV_CHANNEL}, {POSITIONS_CHANNEL}")
+
+    try:
+        async for message in pubsub.listen():
+            if message["type"] != "message":
+                continue
+            try:
+                data    = json.loads(message["data"])
+                channel = message.get("channel", NAV_CHANNEL)
+                if channel == NAV_CHANNEL:
+                    await manager.broadcast({"type": "nav_update", "data": data})
+                elif channel == POSITIONS_CHANNEL:
+                    await manager.broadcast({"type": "positions_update"})
+            except Exception as exc:
+                log.warning(f"Failed to broadcast update: {exc}")
+    except asyncio.CancelledError:
+        pass
+    finally:
+        await pubsub.unsubscribe(NAV_CHANNEL)
+        await pubsub.unsubscribe(POSITIONS_CHANNEL)
+        await r.aclose()
+        log.info("Redis NAV subscriber stopped")
+
+
+async def redis_log_subscriber() -> None:
+    """
+    Long-running background task: subscribes to Redis bot:logs channel and
+    broadcasts every log line to all connected /ws/logs WebSocket clients.
+    """
+    r = aioredis.from_url(settings.redis_url, decode_responses=True)
+    pubsub = r.pubsub()
+    await pubsub.subscribe(LOG_CHANNEL)
+    log.info(f"Subscribed to Redis channel: {LOG_CHANNEL}")
 
     try:
         async for message in pubsub.listen():
@@ -77,12 +110,12 @@ async def redis_nav_subscriber() -> None:
                 continue
             try:
                 data = json.loads(message["data"])
-                await manager.broadcast({"type": "nav_update", "data": data})
+                await log_manager.broadcast({"type": "log_line", "data": data})
             except Exception as exc:
-                log.warning(f"Failed to broadcast NAV update: {exc}")
+                log.warning(f"Failed to broadcast log line: {exc}")
     except asyncio.CancelledError:
         pass
     finally:
-        await pubsub.unsubscribe(NAV_CHANNEL)
+        await pubsub.unsubscribe(LOG_CHANNEL)
         await r.aclose()
-        log.info("Redis NAV subscriber stopped")
+        log.info("Redis log subscriber stopped")

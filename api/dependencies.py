@@ -9,8 +9,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.domain.user import User, UserRole
 from api.infrastructure.database import get_db
 from api.infrastructure.redis_client import get_redis, is_token_blacklisted
-from api.repositories.sql_repos import SQLUserRepository
+from api.repositories.deposit_repo import AbstractDepositRepository
+from api.repositories.holding_repo import AbstractHoldingRepository
+from api.repositories.nav_repo import AbstractNAVRepository
+from api.repositories.sql_repos import (
+    SQLDepositRepository,
+    SQLHoldingRepository,
+    SQLNAVRepository,
+    SQLTradeRepository,
+    SQLUserRepository,
+    SQLWithdrawalRepository,
+)
+from api.repositories.trade_repo import AbstractTradeRepository
 from api.repositories.user_repo import AbstractUserRepository
+from api.repositories.withdrawal_repo import AbstractWithdrawalRepository
 from api.services.auth_service import AuthError, AuthService, UserNotActiveError
 
 _bearer = HTTPBearer(auto_error=False)
@@ -22,6 +34,36 @@ async def get_user_repo(
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> AbstractUserRepository:
     return SQLUserRepository(session)
+
+
+async def get_nav_repo(
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> AbstractNAVRepository:
+    return SQLNAVRepository(session)
+
+
+async def get_trade_repo(
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> AbstractTradeRepository:
+    return SQLTradeRepository(session)
+
+
+async def get_holding_repo(
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> AbstractHoldingRepository:
+    return SQLHoldingRepository(session)
+
+
+async def get_deposit_repo(
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> AbstractDepositRepository:
+    return SQLDepositRepository(session)
+
+
+async def get_withdrawal_repo(
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> AbstractWithdrawalRepository:
+    return SQLWithdrawalRepository(session)
 
 
 async def get_auth_service(

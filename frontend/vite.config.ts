@@ -10,9 +10,10 @@ export default defineConfig({
     },
   },
   server: {
+    watch: { usePolling: true, interval: 300 },
     proxy: {
-      "/api":  { target: "http://api:8000", changeOrigin: true },
-      "/ws":   { target: "ws://api:8000",   changeOrigin: true, ws: true },
+      "/api":  { target: "http://api:8001", changeOrigin: true },
+      "/ws":   { target: "ws://api:8001",   changeOrigin: true, ws: true },
     },
   },
 });

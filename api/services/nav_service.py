@@ -2,12 +2,12 @@ from __future__ import annotations
 from decimal import Decimal, ROUND_DOWN
 from uuid import UUID
 
-from api.config import settings
 from api.domain.fund import NAVEventType, NAVRecord
 from api.domain.trade import PlatformTrade
 from api.repositories.nav_repo import AbstractNAVRepository
 
 PRECISION = Decimal("0.00000001")  # 8 decimal places
+DEFAULT_GENESIS_NAV = Decimal("1.00")
 
 
 class NAVError(Exception):
@@ -27,8 +27,13 @@ class NAVService:
     before inserting the next one.
     """
 
-    def __init__(self, nav_repo: AbstractNAVRepository) -> None:
+    def __init__(
+        self,
+        nav_repo: AbstractNAVRepository,
+        genesis_nav_per_unit: Decimal = DEFAULT_GENESIS_NAV,
+    ) -> None:
         self._nav = nav_repo
+        self._genesis_nav = genesis_nav_per_unit
 
     async def get_current(self) -> NAVRecord:
         record = await self._nav.get_latest()
@@ -42,7 +47,7 @@ class NAVService:
         if existing is not None:
             return existing  # idempotent
         record = NAVRecord(
-            nav_per_unit=settings.genesis_nav_per_unit,
+            nav_per_unit=self._genesis_nav,
             total_pool_usdt=Decimal("0"),
             total_units=Decimal("0"),
             event_type=NAVEventType.GENESIS,

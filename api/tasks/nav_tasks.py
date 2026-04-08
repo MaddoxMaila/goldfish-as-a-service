@@ -40,6 +40,9 @@ async def _async_recalculate(trade_id: UUID) -> dict:
         nav_repo   = SQLNAVRepository(session)
         nav_svc    = NAVService(nav_repo)
 
+        # Ensure genesis exists so recalculate_after_trade never raises NAVError
+        await nav_svc.create_genesis()
+
         trade = await trade_repo.get(trade_id)
         if not trade:
             raise ValueError(f"Trade {trade_id} not found")

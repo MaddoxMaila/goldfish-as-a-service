@@ -63,6 +63,20 @@ export interface Trade {
   closed_at: string;
 }
 
+export interface OpenPosition {
+  symbol:         string;
+  side:           "LONG" | "SHORT";
+  entry_price:    string;
+  leverage:       number;
+  margin_usdt:    string;
+  notional_usdt:  string;
+  opened_at:      string;
+  // computed client-side after price fetch
+  current_price?: string;
+  unrealized_pnl?: string;
+  unrealized_pnl_pct?: string;
+}
+
 export interface LedgerEntry {
   id: string;
   delta_units: string;

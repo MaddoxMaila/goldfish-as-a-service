@@ -56,7 +56,7 @@ const valueClass = computed(() => {
 
 .stat-value {
   font-family: "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
-  font-size: 1.75rem;
+  font-size: 1.10rem;
   font-weight: 600;
   line-height: 1.14;
   letter-spacing: 0.196px;

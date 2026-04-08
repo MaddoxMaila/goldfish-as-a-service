@@ -1,7 +1,7 @@
-"""WebSocket endpoint — real-time NAV feed."""
+"""WebSocket endpoints — real-time NAV and log feeds."""
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from api.infrastructure.websocket_manager import manager
+from api.infrastructure.websocket_manager import manager, log_manager
 
 router = APIRouter(tags=["websocket"])
 
@@ -11,21 +11,26 @@ async def nav_feed(ws: WebSocket) -> None:
     """
     Connect to receive real-time NAV updates.
 
-    Message format:
-    {
-        "type": "nav_update",
-        "data": {
-            "nav_per_unit":    "1.23456789",
-            "total_pool_usdt": "150000.00000000",
-            "total_units":     "120000.00000000",
-            "timestamp":       "2026-04-06T10:23:45+00:00"
-        }
-    }
+    Message format: {"type": "nav_update", "data": {...}}
     """
     await manager.connect(ws)
     try:
         while True:
-            # Keep connection alive; clients send pings
             await ws.receive_text()
     except WebSocketDisconnect:
         manager.disconnect(ws)
+
+
+@router.websocket("/ws/logs")
+async def log_feed(ws: WebSocket) -> None:
+    """
+    Connect to receive real-time bot log lines.
+
+    Message format: {"type": "log_line", "data": {"ts": "...", "level": "INFO", "logger": "bot.futures", "message": "..."}}
+    """
+    await log_manager.connect(ws)
+    try:
+        while True:
+            await ws.receive_text()
+    except WebSocketDisconnect:
+        log_manager.disconnect(ws)

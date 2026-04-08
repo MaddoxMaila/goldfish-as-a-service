@@ -14,12 +14,19 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.domain.deposit import Deposit, DepositStatus
+from api.domain.position import OpenPosition
 from api.domain.fund import NAVEventType, NAVRecord
+from api.domain.holding import Holding, HoldingLedgerEntry, LedgerReason
 from api.domain.trade import PlatformTrade
 from api.domain.user import User, UserRole, UserStatus
+from api.domain.withdrawal import WithdrawalRequest, WithdrawalStatus
+from api.repositories.deposit_repo import AbstractDepositRepository
+from api.repositories.holding_repo import AbstractHoldingRepository
 from api.repositories.nav_repo import AbstractNAVRepository
 from api.repositories.trade_repo import AbstractTradeRepository
 from api.repositories.user_repo import AbstractUserRepository
+from api.repositories.withdrawal_repo import AbstractWithdrawalRepository
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -248,5 +255,320 @@ def _nav(row) -> NAVRecord:
         total_units=Decimal(str(row["total_units"])),
         triggering_trade_id=UUID(str(row["triggering_trade_id"])) if row["triggering_trade_id"] else None,
         event_type=NAVEventType(row["event_type"]),
+        created_at=_utc(row["created_at"]),
+    )
+
+
+# ── Holding ───────────────────────────────────────────────────────────────────
+
+class SQLHoldingRepository(AbstractHoldingRepository):
+    def __init__(self, session: AsyncSession) -> None:
+        self._s = session
+
+    async def get_by_user(self, user_id: UUID) -> Holding | None:
+        row = (await self._s.execute(
+            text("SELECT * FROM holdings WHERE user_id = :uid"),
+            {"uid": str(user_id)},
+        )).mappings().first()
+        return _holding(row) if row else None
+
+    async def save(self, holding: Holding) -> Holding:
+        await self._s.execute(text("""
+            INSERT INTO holdings (id, user_id, units, created_at, updated_at)
+            VALUES (:id, :user_id, :units, :created_at, :updated_at)
+            ON CONFLICT (user_id) DO UPDATE SET
+                units      = EXCLUDED.units,
+                updated_at = EXCLUDED.updated_at
+        """), {
+            "id":         str(holding.id),
+            "user_id":    str(holding.user_id),
+            "units":      str(holding.units),
+            "created_at": holding.created_at,
+            "updated_at": holding.updated_at,
+        })
+        await self._s.commit()
+        return holding
+
+    async def append_ledger(self, entry: HoldingLedgerEntry) -> HoldingLedgerEntry:
+        await self._s.execute(text("""
+            INSERT INTO holding_ledger
+                (id, user_id, delta_units, nav_per_unit, usdt_amount, reason, related_id, created_at)
+            VALUES
+                (:id, :user_id, :delta_units, :nav_per_unit, :usdt_amount, :reason, :related_id, :created_at)
+        """), {
+            "id":           str(entry.id),
+            "user_id":      str(entry.user_id),
+            "delta_units":  str(entry.delta_units),
+            "nav_per_unit": str(entry.nav_per_unit),
+            "usdt_amount":  str(entry.usdt_amount),
+            "reason":       entry.reason.value,
+            "related_id":   str(entry.related_id) if entry.related_id else None,
+            "created_at":   entry.created_at,
+        })
+        await self._s.commit()
+        return entry
+
+    async def list_ledger(
+        self, user_id: UUID, offset: int = 0, limit: int = 50
+    ) -> list[HoldingLedgerEntry]:
+        rows = (await self._s.execute(
+            text("""
+                SELECT * FROM holding_ledger
+                WHERE user_id = :uid
+                ORDER BY created_at DESC
+                LIMIT :limit OFFSET :offset
+            """),
+            {"uid": str(user_id), "limit": limit, "offset": offset},
+        )).mappings().all()
+        return [_ledger_entry(r) for r in rows]
+
+    async def list_all_holdings(self) -> list[Holding]:
+        rows = (await self._s.execute(
+            text("SELECT * FROM holdings ORDER BY units DESC"),
+        )).mappings().all()
+        return [_holding(r) for r in rows]
+
+
+def _holding(row) -> Holding:
+    return Holding(
+        id=UUID(str(row["id"])),
+        user_id=UUID(str(row["user_id"])),
+        units=Decimal(str(row["units"])),
+        created_at=_utc(row["created_at"]),
+        updated_at=_utc(row["updated_at"]),
+    )
+
+
+def _ledger_entry(row) -> HoldingLedgerEntry:
+    return HoldingLedgerEntry(
+        id=UUID(str(row["id"])),
+        user_id=UUID(str(row["user_id"])),
+        delta_units=Decimal(str(row["delta_units"])),
+        nav_per_unit=Decimal(str(row["nav_per_unit"])),
+        usdt_amount=Decimal(str(row["usdt_amount"])),
+        reason=LedgerReason(row["reason"]),
+        related_id=UUID(str(row["related_id"])) if row["related_id"] else None,
+        created_at=_utc(row["created_at"]),
+    )
+
+
+# ── Deposit ───────────────────────────────────────────────────────────────────
+
+class SQLDepositRepository(AbstractDepositRepository):
+    def __init__(self, session: AsyncSession) -> None:
+        self._s = session
+
+    async def get(self, id: UUID) -> Deposit | None:
+        row = (await self._s.execute(
+            text("SELECT * FROM deposits WHERE id = :id"),
+            {"id": str(id)},
+        )).mappings().first()
+        return _deposit(row) if row else None
+
+    async def save(self, deposit: Deposit) -> Deposit:
+        await self._s.execute(text("""
+            INSERT INTO deposits (
+                id, user_id, usdt_amount, status, tx_reference,
+                units_issued, nav_per_unit_at_issue, confirmed_at, created_at
+            ) VALUES (
+                :id, :user_id, :usdt_amount, :status, :tx_reference,
+                :units_issued, :nav_per_unit_at_issue, :confirmed_at, :created_at
+            )
+            ON CONFLICT (id) DO UPDATE SET
+                status                = EXCLUDED.status,
+                tx_reference          = EXCLUDED.tx_reference,
+                units_issued          = EXCLUDED.units_issued,
+                nav_per_unit_at_issue = EXCLUDED.nav_per_unit_at_issue,
+                confirmed_at          = EXCLUDED.confirmed_at
+        """), {
+            "id":                   str(deposit.id),
+            "user_id":              str(deposit.user_id),
+            "usdt_amount":          str(deposit.usdt_amount),
+            "status":               deposit.status.value,
+            "tx_reference":         deposit.tx_reference,
+            "units_issued":         str(deposit.units_issued) if deposit.units_issued is not None else None,
+            "nav_per_unit_at_issue": str(deposit.nav_per_unit_at_issue) if deposit.nav_per_unit_at_issue is not None else None,
+            "confirmed_at":         deposit.confirmed_at,
+            "created_at":           deposit.created_at,
+        })
+        await self._s.commit()
+        return deposit
+
+    async def list_by_user(
+        self, user_id: UUID, offset: int = 0, limit: int = 50
+    ) -> list[Deposit]:
+        rows = (await self._s.execute(
+            text("""
+                SELECT * FROM deposits WHERE user_id = :uid
+                ORDER BY created_at DESC LIMIT :limit OFFSET :offset
+            """),
+            {"uid": str(user_id), "limit": limit, "offset": offset},
+        )).mappings().all()
+        return [_deposit(r) for r in rows]
+
+    async def list_by_status(self, status: DepositStatus) -> list[Deposit]:
+        rows = (await self._s.execute(
+            text("SELECT * FROM deposits WHERE status = :status ORDER BY created_at ASC"),
+            {"status": status.value},
+        )).mappings().all()
+        return [_deposit(r) for r in rows]
+
+
+def _deposit(row) -> Deposit:
+    return Deposit(
+        id=UUID(str(row["id"])),
+        user_id=UUID(str(row["user_id"])),
+        usdt_amount=Decimal(str(row["usdt_amount"])),
+        status=DepositStatus(row["status"]),
+        tx_reference=row["tx_reference"],
+        units_issued=Decimal(str(row["units_issued"])) if row["units_issued"] is not None else None,
+        nav_per_unit_at_issue=Decimal(str(row["nav_per_unit_at_issue"])) if row["nav_per_unit_at_issue"] is not None else None,
+        confirmed_at=_utc(row["confirmed_at"]) if row["confirmed_at"] else None,
+        created_at=_utc(row["created_at"]),
+    )
+
+
+# ── Withdrawal ────────────────────────────────────────────────────────────────
+
+class SQLWithdrawalRepository(AbstractWithdrawalRepository):
+    def __init__(self, session: AsyncSession) -> None:
+        self._s = session
+
+    async def get(self, id: UUID) -> WithdrawalRequest | None:
+        row = (await self._s.execute(
+            text("SELECT * FROM withdrawal_requests WHERE id = :id"),
+            {"id": str(id)},
+        )).mappings().first()
+        return _withdrawal(row) if row else None
+
+    async def save(self, wr: WithdrawalRequest) -> WithdrawalRequest:
+        await self._s.execute(text("""
+            INSERT INTO withdrawal_requests (
+                id, user_id, units_requested, usdt_estimate, usdt_paid,
+                nav_per_unit_at_request, nav_per_unit_at_completion,
+                status, admin_notes, processed_at, created_at
+            ) VALUES (
+                :id, :user_id, :units_requested, :usdt_estimate, :usdt_paid,
+                :nav_per_unit_at_request, :nav_per_unit_at_completion,
+                :status, :admin_notes, :processed_at, :created_at
+            )
+            ON CONFLICT (id) DO UPDATE SET
+                status                      = EXCLUDED.status,
+                usdt_paid                   = EXCLUDED.usdt_paid,
+                nav_per_unit_at_completion  = EXCLUDED.nav_per_unit_at_completion,
+                admin_notes                 = EXCLUDED.admin_notes,
+                processed_at                = EXCLUDED.processed_at
+        """), {
+            "id":                        str(wr.id),
+            "user_id":                   str(wr.user_id),
+            "units_requested":           str(wr.units_requested),
+            "usdt_estimate":             str(wr.usdt_estimate),
+            "usdt_paid":                 str(wr.usdt_paid) if wr.usdt_paid is not None else None,
+            "nav_per_unit_at_request":   str(wr.nav_per_unit_at_request),
+            "nav_per_unit_at_completion": str(wr.nav_per_unit_at_completion) if wr.nav_per_unit_at_completion is not None else None,
+            "status":                    wr.status.value,
+            "admin_notes":               wr.admin_notes,
+            "processed_at":              wr.processed_at,
+            "created_at":                wr.created_at,
+        })
+        await self._s.commit()
+        return wr
+
+    async def list_by_user(
+        self, user_id: UUID, offset: int = 0, limit: int = 50
+    ) -> list[WithdrawalRequest]:
+        rows = (await self._s.execute(
+            text("""
+                SELECT * FROM withdrawal_requests WHERE user_id = :uid
+                ORDER BY created_at DESC LIMIT :limit OFFSET :offset
+            """),
+            {"uid": str(user_id), "limit": limit, "offset": offset},
+        )).mappings().all()
+        return [_withdrawal(r) for r in rows]
+
+    async def list_by_status(self, status: WithdrawalStatus) -> list[WithdrawalRequest]:
+        rows = (await self._s.execute(
+            text("SELECT * FROM withdrawal_requests WHERE status = :status ORDER BY created_at ASC"),
+            {"status": status.value},
+        )).mappings().all()
+        return [_withdrawal(r) for r in rows]
+
+
+# ── Open Positions ────────────────────────────────────────────────────────────
+
+class SQLOpenPositionRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._s = session
+
+    async def list_all(self) -> list[OpenPosition]:
+        rows = (await self._s.execute(
+            text("SELECT * FROM open_positions ORDER BY opened_at DESC"),
+        )).mappings().all()
+        return [_position(r) for r in rows]
+
+    async def get_by_bot_trade_id(self, bot_trade_id: str) -> OpenPosition | None:
+        row = (await self._s.execute(
+            text("SELECT * FROM open_positions WHERE bot_trade_id = :btid"),
+            {"btid": bot_trade_id},
+        )).mappings().first()
+        return _position(row) if row else None
+
+    async def save(self, pos: OpenPosition) -> OpenPosition:
+        await self._s.execute(text("""
+            INSERT INTO open_positions
+                (id, bot_trade_id, symbol, side, entry_price, amount, leverage, margin_usdt, opened_at, received_at)
+            VALUES
+                (:id, :bot_trade_id, :symbol, :side, :entry_price, :amount, :leverage, :margin_usdt, :opened_at, :received_at)
+            ON CONFLICT (bot_trade_id) DO NOTHING
+        """), {
+            "id":           str(pos.id),
+            "bot_trade_id": pos.bot_trade_id,
+            "symbol":       pos.symbol,
+            "side":         pos.side,
+            "entry_price":  str(pos.entry_price),
+            "amount":       str(pos.amount),
+            "leverage":     pos.leverage,
+            "margin_usdt":  str(pos.margin_usdt),
+            "opened_at":    pos.opened_at,
+            "received_at":  pos.received_at,
+        })
+        await self._s.commit()
+        return pos
+
+    async def delete_by_bot_trade_id(self, bot_trade_id: str) -> None:
+        await self._s.execute(
+            text("DELETE FROM open_positions WHERE bot_trade_id = :btid"),
+            {"btid": bot_trade_id},
+        )
+        await self._s.commit()
+
+
+def _position(row) -> OpenPosition:
+    return OpenPosition(
+        id=UUID(str(row["id"])),
+        bot_trade_id=row["bot_trade_id"],
+        symbol=row["symbol"],
+        side=row["side"],
+        entry_price=Decimal(str(row["entry_price"])),
+        amount=Decimal(str(row["amount"])),
+        leverage=int(row["leverage"]),
+        margin_usdt=Decimal(str(row["margin_usdt"])),
+        opened_at=_utc(row["opened_at"]),
+        received_at=_utc(row["received_at"]),
+    )
+
+
+def _withdrawal(row) -> WithdrawalRequest:
+    return WithdrawalRequest(
+        id=UUID(str(row["id"])),
+        user_id=UUID(str(row["user_id"])),
+        units_requested=Decimal(str(row["units_requested"])),
+        usdt_estimate=Decimal(str(row["usdt_estimate"])),
+        usdt_paid=Decimal(str(row["usdt_paid"])) if row["usdt_paid"] is not None else None,
+        nav_per_unit_at_request=Decimal(str(row["nav_per_unit_at_request"])),
+        nav_per_unit_at_completion=Decimal(str(row["nav_per_unit_at_completion"])) if row["nav_per_unit_at_completion"] is not None else None,
+        status=WithdrawalStatus(row["status"]),
+        admin_notes=row["admin_notes"],
+        processed_at=_utc(row["processed_at"]) if row["processed_at"] else None,
         created_at=_utc(row["created_at"]),
     )

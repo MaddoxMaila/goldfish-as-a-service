@@ -1,8 +1,13 @@
 import { ref, onMounted, onUnmounted } from "vue";
 import type { NAVRecord } from "@/types";
 
-export function useNAVSocket() {
-  const nav    = ref<NAVRecord | null>(null);
+type NavUpdateHandler       = (nav: NAVRecord) => void;
+type PositionsUpdateHandler = () => void;
+
+export function useNAVSocket(
+  onPositionsUpdate?: PositionsUpdateHandler,
+) {
+  const nav       = ref<NAVRecord | null>(null);
   const connected = ref(false);
   let ws: WebSocket | null = null;
   let pingInterval: ReturnType<typeof setInterval> | null = null;
@@ -13,15 +18,21 @@ export function useNAVSocket() {
 
     ws.onopen = () => {
       connected.value = true;
-      // Send periodic pings to keep connection alive
-      pingInterval = setInterval(() => ws?.readyState === WebSocket.OPEN && ws.send("ping"), 30_000);
+      pingInterval = setInterval(
+        () => ws?.readyState === WebSocket.OPEN && ws.send("ping"),
+        30_000,
+      );
     };
 
     ws.onmessage = (event) => {
       try {
-        const msg = JSON.parse(event.data);
+        const msg = JSON.parse(event.data as string);
         if (msg.type === "nav_update") {
           nav.value = msg.data as NAVRecord;
+          // NAV changed → trades and portfolio need refresh too
+          onPositionsUpdate?.();
+        } else if (msg.type === "positions_update") {
+          onPositionsUpdate?.();
         }
       } catch { /* ignore malformed messages */ }
     };
@@ -29,7 +40,6 @@ export function useNAVSocket() {
     ws.onclose = () => {
       connected.value = false;
       if (pingInterval) clearInterval(pingInterval);
-      // Reconnect after 3s
       setTimeout(connect, 3_000);
     };
 

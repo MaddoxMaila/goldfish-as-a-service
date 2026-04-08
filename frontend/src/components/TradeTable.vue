@@ -49,26 +49,28 @@ const fmtDate = (s: string) => new Date(s).toLocaleString();
 
 <style scoped>
 .table-wrap {
-  overflow-x: auto;
+  /* overflow handled by parent scroll container */
 }
 
 .trade-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-family: "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
-.trade-table thead tr {
-  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-}
-
 .trade-table th {
+  position: sticky;
+  top: 44px;          /* clears the sticky .card-header above (~44px) */
+  z-index: 1;
+  background: #fff;
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: -0.12px;
   color: var(--apple-text-secondary);
   padding: 0 8px 12px;
   white-space: nowrap;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
 }
 
 .col-left  { text-align: left; }
