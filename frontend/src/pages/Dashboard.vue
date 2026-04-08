@@ -217,6 +217,194 @@
     </div>
 
   </div>
+
+  <!-- ── Mobile tab layout ──────────────────────────────────────────────── -->
+  <div class="mobile-dashboard">
+
+    <!-- Tab strip -->
+    <div class="mobile-tabs" role="tablist">
+      <button
+        v-for="tab in mobileTabs"
+        :key="tab.id"
+        class="mobile-tab"
+        :class="{ 'mobile-tab--active': activeTab === tab.id }"
+        role="tab"
+        :aria-selected="activeTab === tab.id"
+        @click="activeTab = tab.id"
+      >
+        {{ tab.label }}
+        <span v-if="tab.id === 'positions' && openPositions.length" class="mobile-tab-badge">
+          {{ openPositions.length }}
+        </span>
+      </button>
+    </div>
+
+    <!-- Stats tab -->
+    <div v-if="activeTab === 'stats'" class="mobile-panel">
+      <div class="mobile-nav-card">
+        <div class="nav-card-label">Net Asset Value</div>
+        <div class="nav-card-value">${{ liveNav?.nav_per_unit ?? nav?.nav_per_unit ?? "—" }}</div>
+        <div class="nav-card-meta">
+          <span class="live-dot" :class="{ 'live-dot--on': wsConnected }"></span>
+          <span class="live-status">{{ wsConnected ? "Live" : "Connecting…" }}</span>
+        </div>
+      </div>
+
+      <div class="mobile-section-label">All Time</div>
+      <div class="stats-grid" v-if="fundStats">
+        <StatCard label="Total PnL" :value="`${fundStats.total_pnl_usdt >= 0 ? '+' : ''}$${fmtNum(Math.abs(fundStats.total_pnl_usdt))}`" :accent="fundStats.total_pnl_usdt >= 0 ? 'green' : 'red'" />
+        <StatCard label="Win Rate"  :value="`${fmtNum(fundStats.win_rate)}%`" accent="blue" />
+        <StatCard label="Trades"    :value="String(fundStats.total_trades)" />
+        <StatCard label="Avg/Trade" :value="`${fundStats.avg_trade_usdt >= 0 ? '+' : ''}$${fmtNum(Math.abs(fundStats.avg_trade_usdt))}`" :accent="fundStats.avg_trade_usdt >= 0 ? 'green' : 'red'" />
+      </div>
+
+      <div class="mobile-section-label">Today</div>
+      <div class="stats-grid" v-if="fundStats">
+        <StatCard label="Today PnL"    :value="`${fundStats.today_pnl_usdt >= 0 ? '+' : ''}$${fmtNum(Math.abs(fundStats.today_pnl_usdt))}`" :accent="fundStats.today_pnl_usdt >= 0 ? 'green' : 'red'" />
+        <StatCard label="Trades"       :value="String(fundStats.today_trades)" />
+        <StatCard label="Best Trade"   :value="`+$${fmtNum(fundStats.best_trade_usdt)}`" accent="green" />
+        <StatCard label="Worst Trade"  :value="`-$${fmtNum(Math.abs(fundStats.worst_trade_usdt))}`" accent="red" />
+      </div>
+
+      <div class="mobile-unrealized" v-if="openPositions.length">
+        <div class="mobile-section-label">Unrealized</div>
+        <div class="portfolio-row">
+          <span class="portfolio-label">Open Positions</span>
+          <span class="portfolio-value">{{ openPositions.length }}</span>
+        </div>
+        <div class="portfolio-row">
+          <span class="portfolio-label">Unrealized PnL</span>
+          <span class="portfolio-value" :class="totalUnrealizedPnl >= 0 ? 'td-positive' : 'td-negative'">
+            {{ totalUnrealizedPnl >= 0 ? '+' : '' }}${{ fmtNum(Math.abs(totalUnrealizedPnl)) }}
+          </span>
+        </div>
+        <div class="portfolio-row">
+          <span class="portfolio-label">Margin at Risk</span>
+          <span class="portfolio-value">${{ fmtNum(totalMargin) }}</span>
+        </div>
+      </div>
+
+      <div class="portfolio-card" v-if="portfolio && Number(portfolio.units) > 0">
+        <div class="portfolio-title">My Portfolio</div>
+        <div class="portfolio-row">
+          <span class="portfolio-label">Value</span>
+          <span class="portfolio-value">${{ fmt(portfolio.current_value_usdt) }}</span>
+        </div>
+        <div class="portfolio-row">
+          <span class="portfolio-label">Invested</span>
+          <span class="portfolio-value">${{ fmt(portfolio.total_deposited_usdt) }}</span>
+        </div>
+        <div class="portfolio-row">
+          <span class="portfolio-label">Net PnL</span>
+          <span class="portfolio-value" :class="Number(portfolio.net_pnl_usdt) >= 0 ? 'td-positive' : 'td-negative'">
+            {{ Number(portfolio.net_pnl_usdt) >= 0 ? '+' : '' }}${{ fmt(portfolio.net_pnl_usdt) }}
+          </span>
+        </div>
+        <div class="portfolio-row">
+          <span class="portfolio-label">Units</span>
+          <span class="portfolio-value">{{ fmt(portfolio.units, 4) }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Positions tab -->
+    <div v-if="activeTab === 'positions'" class="mobile-panel">
+      <div class="mobile-filters">
+        <select class="filter-select" v-model="posFilter.side">
+          <option value="">All sides</option>
+          <option value="LONG">Long</option>
+          <option value="SHORT">Short</option>
+        </select>
+        <input class="filter-input filter-input--grow" v-model="posFilter.symbol" placeholder="Search symbol…" />
+      </div>
+      <div v-if="filteredPositions.length" class="mobile-card-list">
+        <div v-for="p in filteredPositions" :key="p.symbol + p.opened_at" class="position-card">
+          <div class="position-card-header">
+            <span class="td-symbol">{{ p.symbol.split("/")[0] }}</span>
+            <span class="side-badge" :class="p.side === 'LONG' ? 'side-badge--long' : 'side-badge--short'">{{ p.side }}</span>
+            <span class="td-secondary" style="margin-left:auto">{{ fmtAge(p.opened_at) }}</span>
+          </div>
+          <div class="position-card-body">
+            <div class="pos-row">
+              <span class="pos-label">Entry</span>
+              <span class="td-mono">${{ fmt(p.entry_price, 4) }}</span>
+            </div>
+            <div class="pos-row">
+              <span class="pos-label">Mark</span>
+              <span class="td-mono">{{ p.current_price ? `$${fmt(p.current_price, 4)}` : "—" }}</span>
+            </div>
+            <div class="pos-row">
+              <span class="pos-label">Leverage</span>
+              <span class="td-secondary">{{ p.leverage }}×</span>
+            </div>
+            <div class="pos-row">
+              <span class="pos-label">PnL</span>
+              <span class="td-mono" :class="pnlClass(p.unrealized_pnl)">
+                {{ p.unrealized_pnl ? `${Number(p.unrealized_pnl) >= 0 ? '+' : ''}$${fmt(p.unrealized_pnl)}` : "—" }}
+                <span class="pos-pct" v-if="p.unrealized_pnl_pct">({{ Number(p.unrealized_pnl_pct) >= 0 ? '+' : '' }}{{ fmt(p.unrealized_pnl_pct) }}%)</span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div v-else class="no-positions">
+        <span class="no-positions-icon">◎</span>
+        {{ openPositions.length ? 'No positions match filter' : 'No open positions' }}
+      </div>
+    </div>
+
+    <!-- Trades tab -->
+    <div v-if="activeTab === 'trades'" class="mobile-panel">
+      <div class="mobile-filters">
+        <select class="filter-select" v-model="tradeFilter.side">
+          <option value="">All sides</option>
+          <option value="LONG">Long</option>
+          <option value="SHORT">Short</option>
+        </select>
+        <select class="filter-select" v-model="tradeFilter.result">
+          <option value="">All</option>
+          <option value="win">Wins</option>
+          <option value="loss">Losses</option>
+        </select>
+        <input class="filter-input filter-input--grow" v-model="tradeFilter.symbol" placeholder="Symbol…" />
+      </div>
+      <div class="mobile-card-list">
+        <div v-for="t in filteredTrades" :key="t.id" class="trade-card">
+          <div class="position-card-header">
+            <span class="td-symbol">{{ t.symbol.split("/")[0] || "—" }}</span>
+            <span class="side-badge" :class="t.side === 'LONG' ? 'side-badge--long' : 'side-badge--short'">{{ t.side }}</span>
+            <span class="td-mono" style="margin-left:auto" :class="Number(t.pnl_cash_net) >= 0 ? 'td-positive' : 'td-negative'">
+              {{ Number(t.pnl_cash_net) >= 0 ? '+' : '' }}${{ fmt(t.pnl_cash_net) }}
+            </span>
+          </div>
+          <div class="position-card-body">
+            <div class="pos-row">
+              <span class="pos-label">Entry → Exit</span>
+              <span class="td-mono">${{ Number(t.entry_price).toFixed(4) }} → ${{ Number(t.exit_price).toFixed(4) }}</span>
+            </div>
+            <div class="pos-row">
+              <span class="pos-label">Reason</span>
+              <span class="td-secondary">{{ t.exit_reason }}</span>
+            </div>
+            <div class="pos-row">
+              <span class="pos-label">Closed</span>
+              <span class="td-date">{{ new Date(t.closed_at).toLocaleString() }}</span>
+            </div>
+          </div>
+        </div>
+        <div v-if="!filteredTrades.length" class="no-positions">
+          <span class="no-positions-icon">◎</span>
+          No trades match filter
+        </div>
+      </div>
+    </div>
+
+    <!-- Logs tab -->
+    <div v-if="activeTab === 'logs'" class="mobile-panel mobile-panel--logs">
+      <LogPanel :lines="logLines" :connected="logConnected" @clear="logLines.splice(0)" />
+    </div>
+
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -247,6 +435,15 @@ const fundStats     = ref<{
   nav_per_unit:     string;
   total_pool_usdt:  string;
 } | null>(null);
+
+// ── Mobile tabs ────────────────────────────────────────────────────────────
+const activeTab = ref<"stats" | "positions" | "trades" | "logs">("stats");
+const mobileTabs = [
+  { id: "stats",     label: "Stats"     },
+  { id: "positions", label: "Positions" },
+  { id: "trades",    label: "Trades"    },
+  { id: "logs",      label: "Logs"      },
+] as const;
 
 // ── Filters ────────────────────────────────────────────────────────────────
 const posFilter   = ref({ side: "", symbol: "" });
@@ -504,7 +701,7 @@ onUnmounted(() => {
 
 /* ── Unrealized card ──────────────────────────────────────────────────── */
 .unrealized-card {
-  background: rgba(0,113,227,0.5);
+  background: rgba(2, 168, 223, 0.452);
   border: 1px solid rgba(0,113,227,0.12);
   border-radius: 8px;
   padding: 12px 16px;
@@ -750,7 +947,10 @@ onUnmounted(() => {
 }
 
 /* ── Responsive ───────────────────────────────────────────────────────── */
-@media (max-width: 1200px) {
+/* Mobile layout hidden by default (desktop) */
+.mobile-dashboard { display: none; }
+
+@media (max-width: 1200px) and (min-width: 769px) {
   .dashboard {
     grid-template-columns: 240px 1fr;
     height: auto;
@@ -759,11 +959,164 @@ onUnmounted(() => {
 }
 
 @media (max-width: 768px) {
-  .dashboard {
-    grid-template-columns: 1fr;
-    height: auto;
+  /* Hide the three-column desktop layout */
+  .dashboard { display: none !important; }
+
+  /* Show the mobile layout */
+  .mobile-dashboard {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
   }
-  .left-panel   { position: static; max-height: none; overflow-y: visible; }
-  .centre-panel { max-height: none; overflow-y: visible; }
+}
+
+/* ── Mobile tab strip ─────────────────────────────────────────────────── */
+.mobile-tabs {
+  display: flex;
+  align-items: center;
+  background: rgba(249, 249, 249, 0.92);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  position: sticky;
+  top: 48px; /* clears the apple-nav */
+  z-index: 50;
+  padding: 8px 12px;
+  margin: 0 -12px 14px;
+  border-bottom: 0.5px solid rgba(0, 0, 0, 0.1);
+  gap: 2px;
+}
+
+.mobile-tab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-family: "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: -0.1px;
+  color: var(--apple-text-secondary);
+  background: none;
+  border: none;
+  border-radius: 8px;
+  padding: 6px 4px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+  position: relative;
+  white-space: nowrap;
+}
+
+.mobile-tab--active {
+  background: #fff;
+  color: var(--apple-text-dark);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.12), 0 0.5px 1px rgba(0,0,0,0.08);
+}
+
+.mobile-tab-badge {
+  font-size: 0.625rem;
+  font-weight: 700;
+  background: var(--apple-blue);
+  color: #fff;
+  border-radius: 980px;
+  padding: 0 5px;
+  min-width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ── Mobile panels ────────────────────────────────────────────────────── */
+.mobile-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mobile-panel--logs {
+  height: calc(100vh - 180px);
+}
+
+.mobile-nav-card {
+  background: var(--apple-black);
+  border-radius: 12px;
+  padding: 20px;
+  text-align: center;
+}
+
+.mobile-section-label {
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: white;
+  margin-bottom: -4px;
+}
+
+.mobile-unrealized {
+  background: rgba(0, 0, 0);
+  border: 1px solid rgba(0,113,227,0.12);
+  border-radius: 10px;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mobile-filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.filter-input--grow { flex: 1; min-width: 100px; }
+
+/* ── Position / trade cards (mobile) ─────────────────────────────────── */
+.mobile-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.position-card,
+.trade-card {
+  background: #fff;
+  border-radius: 10px;
+  box-shadow: var(--apple-shadow);
+  overflow: hidden;
+}
+
+.position-card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px 8px;
+  border-bottom: 1px solid rgba(0,0,0,0.05);
+}
+
+.position-card-body {
+  padding: 8px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pos-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 3px 0;
+}
+
+.pos-label {
+  font-size: 0.75rem;
+  color: var(--apple-text-secondary);
+}
+
+.pos-pct {
+  font-size: 0.75rem;
+  margin-left: 4px;
+  opacity: 0.75;
 }
 </style>
